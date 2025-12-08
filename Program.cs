@@ -1,11 +1,15 @@
-﻿using System;
+﻿using ConsoleApp2;
+using System;
+using System.Collections.Generic;
 
-namespace Parcial2
+namespace ConsoleApp2
 {
-    public struct Propiedad // Asignamos los atributos del struct propiedad, agregamos la Dirección
+    public class Propiedad // Asignamos los atributos del class propiedad, agregamos la Dirección
     {
+        private static int ultimoIdGenerado = 0; //Contador
+
         public int IDPropiedad;
-        public string Dirección;
+        public string Direccion;
         public string TipoEstablecimiento;
         public int CantAmbientes;
         public int CantMetrosCuadrados;
@@ -15,10 +19,11 @@ namespace Parcial2
 
         // esto implica que en vendedor, usemos propiedad1.PrecioFinal=x y otra linea que diga propiedad1.FueVendida = true
 
-        public Propiedad(int id, string dir, string tipo, int amb, int m2, double pbase)
+        public Propiedad(string dir, string tipo, int amb, int m2, double pbase)
         {
-            IDPropiedad = id;
-            Dirección = dir;
+            ultimoIdGenerado++;
+            IDPropiedad = ultimoIdGenerado;
+            Direccion = dir;
             TipoEstablecimiento = tipo;
             CantAmbientes = amb;
             CantMetrosCuadrados = m2;
@@ -30,43 +35,40 @@ namespace Parcial2
 
     public class Vendedor
     {
-        // Defino el ModificarPropiedad que le corresponde al vendedor: modificar precio final + vender
-
-        virtual public void ModificarPropiedad(int idBuscado, double precioFinalIngresado)
+       
+        virtual public void ModificarPropiedad(int idBuscado, double precioFinalIngresado, List<Propiedad> listaAlta, List<Propiedad> listaVendidas)
         {
-            int indiceEncontrado = -1;
+            Propiedad? propiedadEncontrada = null; // Variable auxiliar
 
-            // Buscamos la propiedad a modificar con un For
-            for (int i = 0; i < Program.proximoIndiceLibre; i++)
+           
+            foreach (Propiedad p in listaAlta)
             {
-                if (Program.arrayPropiedades[i].IDPropiedad == idBuscado)
+                if (p.IDPropiedad == idBuscado)
                 {
-                    indiceEncontrado = i;
-                    break;
+                    propiedadEncontrada = p; // Guardamos la referencia.
+                    break; 
                 }
             }
 
-            // Validamos que se haya encontrado, si no se encontró quedará en su valor por defecto igual a -1, devuelve error, y sale
-            if (indiceEncontrado == -1)
-            {
+         
 
-                Console.WriteLine($"Error: No se encontró una propiedad con el ID {idBuscado}.");
+            // Validaciones: existe?
+            if (propiedadEncontrada == null)
+            {
+                Console.WriteLine($"Error: No se encontró una propiedad con el ID {idBuscado} en la lista de altas.");
                 return;
             }
 
-
-            Propiedad propiedadAModificar = Program.arrayPropiedades[indiceEncontrado];
-
-            // Validamos que no se haya vendido
-            if (propiedadAModificar.FueVendida == true)
+            // si está en listaAlta no debería estar vendida, pero mantenemos la validación extra
+            if (propiedadEncontrada.FueVendida)
             {
-                Console.WriteLine("Error: Esta propiedad ya fue vendida anteriormente.");
+                Console.WriteLine("Error: Esta propiedad ya figura como vendida.");
                 return;
             }
 
-            // Validamos la regla de 80 a 120% del precio base como precio final
-            double precioMin = propiedadAModificar.PrecioBase * 0.80;
-            double precioMax = propiedadAModificar.PrecioBase * 1.20;
+            // Regla de negocio (precio final entre el 80 al 120% del precio base)
+            double precioMin = propiedadEncontrada.PrecioBase * 0.80;
+            double precioMax = propiedadEncontrada.PrecioBase * 1.20;
 
             if (precioFinalIngresado < precioMin || precioFinalIngresado > precioMax)
             {
@@ -74,40 +76,31 @@ namespace Parcial2
                 return;
             }
 
-            // Finalizamos la venta: aplicamos precio final y cambiamos el booleano a Fuevendida=true
-            propiedadAModificar.PrecioFinal = precioFinalIngresado;
-            propiedadAModificar.FueVendida = true;
+            // Venta
+            propiedadEncontrada.PrecioFinal = precioFinalIngresado;
+            propiedadEncontrada.FueVendida = true;
 
+            // Movemos desde la lista de alta a la lista de vendidas
+            listaVendidas.Add(propiedadEncontrada); 
+            listaAlta.Remove(propiedadEncontrada);  
 
-
-            // Guardamos la propiedad vendida en el array de vendidas
-            Program.arrayVendidas[Program.contadorVendidas] = propiedadAModificar;
-            Program.contadorVendidas++;
-
-            // Limpiamos el arrayPropiedades en ese índice porque fue vendido
-            Program.arrayPropiedades[indiceEncontrado] = new Propiedad();
-
-            Console.WriteLine("¡Propiedad vendida con éxito!");
+           
+            Console.WriteLine("¡Propiedad vendida y transferida a la lista de Vendidas con éxito!");
         }
+    } 
 
 
 
 
     }
 
-    // Conceptualmente el Ejecutivo hereda de Vendedor (método ModificarPropiedad()
+    // Conceptualmente el Ejecutivo hereda de Vendedor - método ModificarPropiedad()
     public class Ejecutivo : Vendedor
     {
-
-        public void AltaPropiedad()
+       
+        public void AltaPropiedad(List<Propiedad> ListaDondeGuardar)
         {
-            // El programa maneja como maximo 100000 propiedades por un tema de memoria, verificamos que no se pase de los 100000
-            if (Program.proximoIndiceLibre >= Program.arrayPropiedades.Length)
-            {
-                Console.WriteLine("Error: La base de datos de propiedades está llena. No se pueden agregar más.");
-                return;
-            }
-
+            
             Console.WriteLine("Alta de Nueva Propiedad");
 
             // Pedimos los datos al usuario
@@ -119,390 +112,346 @@ namespace Parcial2
             int m2 = Auxiliar.pedirnumpos("Ingrese los metros cuadrados de la propiedad: ");
             double pbase = Auxiliar.PedirNumeroDecimalPositivo("Ingrese un precio base mayor a cero: ");
 
-            // Asignamos el ID autonumérico
-            int nuevoId = Program.proximoId;
+         
 
-            // Creamos una instancia/valor "nuevapropiedad". No seria un objeto porque Propiedad es un struct, no una clase
-            Propiedad nuevaPropiedad = new Propiedad(nuevoId, dir, tipo, amb, m2, pbase);
+            Propiedad nuevaPropiedad = new Propiedad(dir, tipo, amb, m2, pbase);
 
-            // La guardamos en el próximo índice libre del array
-            Program.arrayPropiedades[Program.proximoIndiceLibre] = nuevaPropiedad;
+       
+            ListaDondeGuardar.Add(nuevaPropiedad);
+       
 
-            // Subimos los contadores, quedan listos para la próxima propiedad
-            Program.proximoId++;
-            Program.proximoIndiceLibre++;
+      
 
-            Console.WriteLine($"Propiedad creada con éxito, su ID es: {nuevoId}");
+            Console.WriteLine($"Propiedad creada con éxito, su ID es: {nuevaPropiedad.IDPropiedad}");
         }
 
 
+    
+    public override void ModificarPropiedad(int idBuscado, double precioFinalIgnorado, List<Propiedad> listaDisponibles, List<Propiedad> listaIgnorada)
+    {
+        Propiedad? propiedadAModificar = null;
 
-        public override void ModificarPropiedad(int idBuscado, double precioFinalIngresado)
+        // Usamos foreach para encontrar la propiedad a modificar
+        foreach (Propiedad p in listaDisponibles)
         {
-            int indiceEncontrado = -1;
-
-            // Recorro el array
-            for (int i = 0; i < Program.proximoIndiceLibre; i++)
+            if (p.IDPropiedad == idBuscado)
             {
-                if (Program.arrayPropiedades[i].IDPropiedad == idBuscado)
-                {
-                    indiceEncontrado = i;
-                    break;
-                }
+                propiedadAModificar = p;
+                break;
             }
+        }
 
-            // Valido que existe
-            if (indiceEncontrado == -1)
-            {
-                Console.WriteLine($"Error: No se encontró la propiedad con el ID {idBuscado}.");
-                return;
-            }
+        // Existe?
+        if (propiedadAModificar == null)
+        {
+            Console.WriteLine($"Error: No se encontró la propiedad con el ID {idBuscado} en la lista de disponibles.");
+            return;
+        }
 
+        // Por seguridad, vemos si ya fue vendida
+        if (propiedadAModificar.FueVendida)
+        {
+            Console.WriteLine("Error: Esta propiedad figura como vendida; no es posible modificarla.");
+            return;
+        }
 
-            Propiedad propiedadAModificar = Program.arrayPropiedades[indiceEncontrado];
+        // Menu para modificar
+        Console.WriteLine($"--- Modificando Propiedad ID: {idBuscado} ---");
+        Console.WriteLine($"1 - Dirección (Actual: {propiedadAModificar.Direccion})");
+        Console.WriteLine($"2 - Tipo (Actual: {propiedadAModificar.TipoEstablecimiento})");
+        Console.WriteLine($"3 - Ambientes (Actual: {propiedadAModificar.CantAmbientes})");
+        Console.WriteLine($"4 - Metros Cuadrados (Actual: {propiedadAModificar.CantMetrosCuadrados})");
+        Console.WriteLine($"5 - Precio Base (Actual: ${propiedadAModificar.PrecioBase})");
+        Console.WriteLine("0 - Cancelar");
 
-            // Me aseguro que no haya sido vendida
-            if (propiedadAModificar.FueVendida)
-            {
-                Console.WriteLine("Error: Esta propiedad ya fue vendida; no es posible modificarla");
-                return;
-            }
+        int opcion = Auxiliar.pedirnum("Seleccione una opción: ");
 
-            // MENU para modificacion
-            Console.WriteLine($"Estás modificando la propiedad ID: {idBuscado} ({propiedadAModificar.Dirección})");
-            Console.WriteLine("Qué quiere modificar?");
-            Console.WriteLine($"1 - Dirección (Actual: {propiedadAModificar.Dirección})");
-            Console.WriteLine($"2 - Tipo (Actual: {propiedadAModificar.TipoEstablecimiento})");
-            Console.WriteLine($"3 - Ambientes (Actual: {propiedadAModificar.CantAmbientes})");
-            Console.WriteLine($"4 - Metros Cuadrados (Actual: {propiedadAModificar.CantMetrosCuadrados})");
-            Console.WriteLine($"5 - Precio Base (Actual: ${propiedadAModificar.PrecioBase})");
-            Console.WriteLine("0 - Cancelar");
+        switch (opcion)
+        {
+            case 1:
+                string nuevaDir = Auxiliar.PedirStringNoVacio("Ingrese nueva dirección: ");
+                propiedadAModificar.Direccion = nuevaDir; 
+                break;
 
+            case 2:
+                string nuevoTipo = Auxiliar.PedirTipoEstablecimiento("Ingrese tipo (casa, depto, ph, local): ");
+                propiedadAModificar.TipoEstablecimiento = nuevoTipo;
+                break;
 
-            int opcion = Auxiliar.pedirnum("Seleccione una opción: ");
+            case 3:
+                int nuevosAmb = Auxiliar.PedirCantAmbientes("Ingrese cantidad de ambientes (1-4): ");
+                propiedadAModificar.CantAmbientes = nuevosAmb;
+                break;
 
+            case 4:
+                int nuevosM2 = Auxiliar.pedirnumpos("Ingrese nuevos metros cuadrados: ");
+                propiedadAModificar.CantMetrosCuadrados = nuevosM2;
+                break;
 
-            switch (opcion)
-            {
-                case 1:
-                    string nuevaDir = Auxiliar.PedirStringNoVacio("Ingrese nueva dirección: ");
-                    propiedadAModificar.Dirección = nuevaDir;
-                    break;
-                case 2:
-                    string nuevoTipo = Auxiliar.PedirTipoEstablecimiento("Ingrese tipo (casa, depto, ph, local): ");
-                    propiedadAModificar.TipoEstablecimiento = nuevoTipo;
-                    break;
-                case 3:
+            case 5: // LÓGICA DE INFLACIÓN
+                double nuevoPBase = Auxiliar.PedirNumeroDecimalPositivo("Ingrese nuevo Precio Base mayor a cero: ");
 
-                    int nuevosAmb = Auxiliar.PedirCantAmbientes("Ingrese cantidad de ambientes (1-4): ");
-
-
-                    propiedadAModificar.CantAmbientes = nuevosAmb;
-                    break;
-                case 4:
-
-                    int nuevosM2 = Auxiliar.pedirnumpos("Ingrese nuevos metros cuadrados: ");
-
-                    propiedadAModificar.CantMetrosCuadrados = nuevosM2;
-                    break;
-                case 5: // Precio Base
-                    double nuevoPBase = Auxiliar.PedirNumeroDecimalPositivo("Ingrese nuevo Precio Base mayor a cero: ");
-
-                    // Nos aseguramos que el ejecutivo solo pueda aumentar el precio o dejarlo igual. No puede bajar el precio base
-                    if (nuevoPBase < propiedadAModificar.PrecioBase)
+                    // El Ejecutivo solo puede SUBIR el precio.
+                if (nuevoPBase < propiedadAModificar.PrecioBase)
                     {
-                        Console.WriteLine("Error: El Ejecutivo solo puede aumentar o mantener el precio base, no puede reducirlo.");
-                        return;
+                        Console.WriteLine("Error: Por política de la empresa (inflación), el Ejecutivo NO puede bajar el precio base.");
+                        return; // Salimos sin modificar nada
                     }
-
 
                     propiedadAModificar.PrecioBase = nuevoPBase;
                     break;
+
                 case 0:
                     Console.WriteLine("Modificación cancelada.");
                     return;
+
                 default:
                     Console.WriteLine("Opción no válida.");
                     return;
-            }
+                }
 
-            // Escribimos todas las modificaciones en el array de propiedades
-            Program.arrayPropiedades[indiceEncontrado] = propiedadAModificar;
-
-            Console.WriteLine("¡Propiedad modificada con éxito!");
+                
+                Console.WriteLine("¡Propiedad actualizada con éxito!");
         }
     }
 
     public class Duenio : Ejecutivo
     {
-        // El metodo ModificarPropiedad en Dueño va a ser parecido al de Ejecutivo, pero nos aseguramos que sí pueda aumentar el precio base
-        //Puede reducir, dejar igual, o aumentar el precio base
-        public override void ModificarPropiedad(int idBuscado, double precioFinalIngresado)
+    
+    public override void ModificarPropiedad(int idBuscado, double precioFinalIgnorado, List<Propiedad> listaDisponibles, List<Propiedad> listaIgnorada)
+    {
+        Propiedad? propiedadAModificar = null;
+
+        
+        foreach (Propiedad p in listaDisponibles)
         {
-            int indiceEncontrado = -1;
-
-
-            for (int i = 0; i < Program.proximoIndiceLibre; i++)
+            if (p.IDPropiedad == idBuscado)
             {
-                if (Program.arrayPropiedades[i].IDPropiedad == idBuscado)
-                {
-                    indiceEncontrado = i;
-                    break;
-                }
+                propiedadAModificar = p; 
+                break;
             }
-
-
-            if (indiceEncontrado == -1)
-            {
-                Console.WriteLine($"Error: No hay una propiedad de alta con el ID {idBuscado}.");
-                return;
-            }
-
-
-            Propiedad propiedadAModificar = Program.arrayPropiedades[indiceEncontrado];
-
-
-            if (propiedadAModificar.FueVendida)
-            {
-                Console.WriteLine("Error: Esta propiedad ya ha sido vendida, entonces no la podés modificar");
-                return;
-            }
-
-            // MENU de modificacion
-            Console.WriteLine($"Modificando la propiedad con ID: {idBuscado} ({propiedadAModificar.Dirección})");
-            Console.WriteLine("Qué quiere modificar?");
-            Console.WriteLine($"1 - Dirección (Actual: {propiedadAModificar.Dirección})");
-            Console.WriteLine($"2 - Tipo (Actual: {propiedadAModificar.TipoEstablecimiento})");
-            Console.WriteLine($"3 - Ambientes (Actual: {propiedadAModificar.CantAmbientes})");
-            Console.WriteLine($"4 - Metros cuadrados (Actual: {propiedadAModificar.CantMetrosCuadrados})");
-            Console.WriteLine($"5 - Precio base (Actual: ${propiedadAModificar.PrecioBase})");
-            Console.WriteLine("0 - Cancelar");
-
-
-            int opcion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-
-            switch (opcion)
-            {
-                case 1:
-                    string nuevaDir = Auxiliar.PedirStringNoVacio("Ingrese nueva Dirección: ");
-                    propiedadAModificar.Dirección = nuevaDir;
-                    break;
-                case 2:
-
-                    string nuevoTipo = Auxiliar.PedirTipoEstablecimiento("Ingrese Tipo (casa, depto, ph, local): ");
-                    propiedadAModificar.TipoEstablecimiento = nuevoTipo;
-                    break;
-                case 3:
-
-                    int nuevosAmb = Auxiliar.PedirCantAmbientes("Ingrese Cantidad de Ambientes (1-4): ");
-
-
-                    propiedadAModificar.CantAmbientes = nuevosAmb;
-                    break;
-                case 4:
-
-                    int nuevosM2 = Auxiliar.pedirnumpos("Ingrese nuevos Metros Cuadrados: ");
-
-                    propiedadAModificar.CantMetrosCuadrados = nuevosM2;
-                    break;
-                case 5: // Precio Base
-                    double nuevoPBase = Auxiliar.PedirNumeroDecimalPositivo("Ingrese nuevo Precio Base mayor a cero: ");
-
-
-                    // El Dueño puede poner cualquier precio.
-                    propiedadAModificar.PrecioBase = nuevoPBase;
-                    break;
-
-                case 0:
-                    Console.WriteLine("Modificación cancelada.");
-                    return;
-                default:
-                    Console.WriteLine("Opción no válida.");
-                    return;
-            }
-
-            // Guardamos la modificacion en el array de propiedades
-            Program.arrayPropiedades[indiceEncontrado] = propiedadAModificar;
-
-            Console.WriteLine("Esta propiedad fue modificada con exitosamente");
         }
 
-        public void EliminarPropiedad(int idBuscado)
+        // Validaciones
+        if (propiedadAModificar == null)
         {
-            int indiceEncontrado = -1;
-
-            // Aplicamos un for para buscar la propiedad que queremos eliminar
-            for (int i = 0; i < Program.proximoIndiceLibre; i++)
-            {
-                if (Program.arrayPropiedades[i].IDPropiedad == idBuscado)
-                {
-                    indiceEncontrado = i;
-                    break;
-                }
-            }
-
-            // Nos aseguramos que exista de alta en el array de propiedades
-            if (indiceEncontrado == -1)
-            {
-                Console.WriteLine($"Error: No existe una propiedad de alta con el ID {idBuscado}.");
-                return;
-            }
-
-
-            Propiedad propiedadAEliminar = Program.arrayPropiedades[indiceEncontrado];
-
-            // Agregamos un control que puede ser redundante: no se puede eliminar una propiedad que fue vendida
-            // logicamente si fue vendida, no debería estar en el arrayPropiedades (de alta) porque el codigo anterior ya la sacó de ese array
-            // y la puso en el arrayVendidas
-            // lo agregamos por las dudas
-            if (propiedadAEliminar.FueVendida)
-            {
-                Console.WriteLine("Error: Esta propiedad ya fue vendida, no se puede dar de baja.");
-                return;
-            }
-
-            // Mandamos la propiedad eliminada al arrayDeBaja
-            Program.arrayDeBaja[Program.contadorDeBaja] = propiedadAEliminar;
-            Program.contadorDeBaja++;
-
-            // Limpiamos el arrayPropiedades (de alta) para que esta propiedad eliminada ya no aparezca de alta
-            Program.arrayPropiedades[indiceEncontrado] = new Propiedad();
-
-            Console.WriteLine($"La propiedad ID {idBuscado} fue dada de baja / eliminada exitosamente");
+            Console.WriteLine($"Error: No hay una propiedad de alta con el ID {idBuscado}.");
+            return;
         }
+
+        if (propiedadAModificar.FueVendida)
+        {
+            Console.WriteLine("Error: Esta propiedad ya ha sido vendida, no se puede editar.");
+            return;
+        }
+
+        // Menu para modificar
+        Console.WriteLine($"--- Modificando Propiedad ID: {idBuscado} (Modo Dueño) ---");
+        Console.WriteLine($"1 - Dirección (Actual: {propiedadAModificar.Direccion})"); 
+        Console.WriteLine($"2 - Tipo (Actual: {propiedadAModificar.TipoEstablecimiento})");
+        Console.WriteLine($"3 - Ambientes (Actual: {propiedadAModificar.CantAmbientes})");
+        Console.WriteLine($"4 - Metros cuadrados (Actual: {propiedadAModificar.CantMetrosCuadrados})");
+        Console.WriteLine($"5 - Precio base (Actual: ${propiedadAModificar.PrecioBase})");
+        Console.WriteLine("0 - Cancelar");
+
+        int opcion = Auxiliar.pedirnum("Seleccione una opción: ");
+
+        switch (opcion)
+        {
+            case 1:
+                propiedadAModificar.Direccion = Auxiliar.PedirStringNoVacio("Ingrese nueva Dirección: ");
+                break;
+
+            case 2:
+                propiedadAModificar.TipoEstablecimiento = Auxiliar.PedirTipoEstablecimiento("Ingrese Tipo (casa, depto, ph, local): ");
+                break;
+
+            case 3:
+                propiedadAModificar.CantAmbientes = Auxiliar.PedirCantAmbientes("Ingrese Cantidad de Ambientes (1-4): ");
+                break;
+
+            case 4:
+                propiedadAModificar.CantMetrosCuadrados = Auxiliar.pedirnumpos("Ingrese nuevos Metros Cuadrados: ");
+                break;
+
+            case 5: 
+                double nuevoPBase = Auxiliar.PedirNumeroDecimalPositivo("Ingrese nuevo Precio Base mayor a cero: ");
+
+              
+                // El dueño puede bajar y subir el precio si quiere.
+                propiedadAModificar.PrecioBase = nuevoPBase;
+                break;
+
+            case 0:
+                Console.WriteLine("Modificación cancelada.");
+                return;
+
+            default:
+                Console.WriteLine("Opción no válida.");
+                return;
+        }
+
+        
+
+        Console.WriteLine("¡Propiedad modificada exitosamente!");
     }
+
+    
+    public void EliminarPropiedad(int idBuscado, List<Propiedad> listaAlta, List<Propiedad> listaEliminadas)
+    {
+        Propiedad? propiedadAEliminar = null;
+
+      
+        foreach (Propiedad p in listaAlta)
+        {
+            if (p.IDPropiedad == idBuscado)
+            {
+                propiedadAEliminar = p; 
+                break;
+            }
+        }
+
+    
+        if (propiedadAEliminar == null)
+        {
+            Console.WriteLine($"Error: No existe una propiedad disponible con el ID {idBuscado}.");
+            return;
+        }
+
+      
+        if (propiedadAEliminar.FueVendida)
+        {
+            Console.WriteLine("Error: Esta propiedad figura como vendida, no se puede eliminar (debe ir por auditoría).");
+            return;
+        }
+
+        
+        listaEliminadas.Add(propiedadAEliminar);
+
+        
+        listaAlta.Remove(propiedadAEliminar);
+
+        Console.WriteLine($"La propiedad ID {idBuscado} fue eliminada y archivada exitosamente.");
+    }
+}
 
 
     public class AnalistaContable
     {
-        public void EmitirInformes()
+    
+    public void EmitirInformes(List<Propiedad> listaAlta, List<Propiedad> listaVendidas, List<Propiedad> listaEliminadas)
+    {
+        Console.Clear();
+        Console.WriteLine("=== PANTALLA DE INFORMES CONTABLES ===");
+        Console.WriteLine("1. Emitir informe de ganancias (Sobre ventas)");
+        Console.WriteLine("2. Emitir informe de stock (Propiedades disponibles)");
+        Console.WriteLine("0. Volver al menú principal");
+
+        int opcion = Auxiliar.pedirnum("Seleccione un informe: ");
+
+        switch (opcion)
         {
-            // MENU para informes
-            Console.WriteLine("Pantalla para emitir informes contables");
-            Console.WriteLine("1. Emitir informe de ganancias");
-            Console.WriteLine("2. Emitir informe de cantidad de propiedades");
-            Console.WriteLine("0. Volver al menú principal");
+            // Informe de ganancias y cantidad de propiedades vendidas
+            case 1:
+                {
+                    Console.WriteLine("\n--- INFORME DE GANANCIAS POR VENTAS ---");
 
-            int opcion = Auxiliar.pedirnum("Seleccione un informe: ");
+                  
+                    int cantidadVendidas = listaVendidas.Count;
+                    Console.WriteLine($"Cantidad de propiedades vendidas: {cantidadVendidas}");
 
-
-            switch (opcion)
-            {
-                // escribimos el codigo para el informe de ganancia en case 1, y el codigo para informe de cantidad en case 2
-                case 1:
+                    if (cantidadVendidas == 0)
                     {
-                        Console.WriteLine("INFORME DE GANANCIAS POR VENTAS");
-
-                        int cantidadVendidas = Program.contadorVendidas;
-                        Console.WriteLine($"Cantidad de propiedades vendidas: {cantidadVendidas}");
-
-                        if (cantidadVendidas == 0)
-                        {
-                            Console.WriteLine("No hay ventas registradas para calcular ganancias.");
-                            break;
-                        }
-
-                        double totalIngresado = 0;
-                        double totalCostos = 0;
-
-                        // Recorro el arrayVendidas y hago la suma del monto total, y el cálculo de ganancia (Suma de precios finales - Suma de Precios base)
-                        // Se toma el precio base como costo
-                        for (int i = 0; i < cantidadVendidas; i++)
-                        {
-                            Propiedad vendida = Program.arrayVendidas[i];
-                            totalIngresado += vendida.PrecioFinal;
-                            totalCostos += vendida.PrecioBase; // El costo es el Precio Base
-                        }
-
-                        Console.WriteLine($"Total de capital ingresado por ventas: ${totalIngresado}");
-
-                        double totalGanancias = totalIngresado - totalCostos;
-                        Console.WriteLine($"Total de ganancias adquiridas (Ingresos - Costos): {totalGanancias}");
-
+                        Console.WriteLine("Aún no hay ventas registradas.");
                         break;
                     }
 
-                // informe de cantidades de propiedades, clasificadas por ambientes y por tipo
-                case 2:
+                    double totalIngresado = 0;
+                    double totalCostos = 0;
+
+                   
+                    foreach (Propiedad vendida in listaVendidas)
                     {
-                        Console.WriteLine("INFORME DE CANTIDAD DE PROPIEDADES");
-
-                        // Contamos las propiedades que estan disponibles, es decir, si el elemento dentro del array tiene un ID distinto de 0
-                        int cantidadDisponibles = 0;
-                        for (int i = 0; i < Program.proximoIndiceLibre; i++)
-                        {
-                            if (Program.arrayPropiedades[i].IDPropiedad != 0)
-                            {
-                                cantidadDisponibles++;
-                            }
-                        }
-
-                        Console.WriteLine($"Cantidad de propiedades Disponibles: {cantidadDisponibles}");
-                        Console.WriteLine($"Cantidad de propiedades Vendidas: {Program.contadorVendidas}");
-                        Console.WriteLine($"Cantidad de propiedades de Baja (Eliminadas): {Program.contadorDeBaja}");
-                        Console.WriteLine("-----");
-                        Console.WriteLine("-----");
-
-
-                        // Conteo por tipo de propiedad y por cantidad de ambientes
-                        int countCasa = 0, countDepto = 0, countPH = 0, countLocal = 0;
-                        int count1Amb = 0, count2Amb = 0, count3Amb = 0, count4Amb = 0;
-
-                        // Recorro todo el arrayPropiedades y, de las disponibles, sumo 1 a los contadores dependiendo del tipo de propiedad
-                        for (int i = 0; i < Program.proximoIndiceLibre; i++)
-                        {
-                            Propiedad p = Program.arrayPropiedades[i];
-
-                            if (p.IDPropiedad != 0)
-                            {
-
-                                switch (p.TipoEstablecimiento)
-                                {
-                                    case "casa": countCasa++; break;
-                                    case "depto": countDepto++; break;
-                                    case "ph": countPH++; break;
-                                    case "local": countLocal++; break;
-                                }
-                                // Contar por Ambientes
-                                switch (p.CantAmbientes)
-                                {
-                                    case 1: count1Amb++; break;
-                                    case 2: count2Amb++; break;
-                                    case 3: count3Amb++; break;
-                                    case 4: count4Amb++; break;
-                                }
-                            }
-                        }
-
-                        Console.WriteLine("Desglose de Propiedades DISPONIBLES.-");
-                        Console.WriteLine("Por Tipo:");
-                        Console.WriteLine($"  Casas: {countCasa}");
-                        Console.WriteLine($"  Deptos: {countDepto}");
-                        Console.WriteLine($"  PH: {countPH}");
-                        Console.WriteLine($"  Locales: {countLocal}");
-                        Console.WriteLine("Por Ambientes:");
-                        Console.WriteLine($"  1 Ambiente: {count1Amb}");
-                        Console.WriteLine($"  2 Ambientes: {count2Amb}");
-                        Console.WriteLine($"  3 Ambientes: {count3Amb}");
-                        Console.WriteLine($"  4 Ambientes: {count4Amb}");
-
-                        break;
+                        totalIngresado += vendida.PrecioFinal;
+                        totalCostos += vendida.PrecioBase; 
                     }
 
-                case 0:
-                    Console.WriteLine("Volver al menu principal");
-                    break;
+                    Console.WriteLine($"Total de capital ingresado (Facturación): ${totalIngresado}");
 
-                default:
-                    Console.WriteLine("Opción no válida.");
+                    double totalGanancias = totalIngresado - totalCostos;
+                    Console.WriteLine($"Total de ganancias netas (Ingresos - Costo Base): ${totalGanancias}");
+
+                    // Pausa para leer
+                    Console.WriteLine("Presione una tecla para continuar...");
+                    Console.ReadKey();
                     break;
-            }
+                }
+
+            // Informe de stock de propiedades disponibles
+            case 2:
+                {
+                    Console.WriteLine("\n--- INFORME DE CANTIDAD DE PROPIEDADES ---");
+
+                    Console.WriteLine($"Cantidad de propiedades DISPONIBLES: {listaAlta.Count}");
+                    Console.WriteLine($"Cantidad de propiedades VENDIDAS: {listaVendidas.Count}");
+                    Console.WriteLine($"Cantidad de propiedades ELIMINADAS: {listaEliminadas.Count}");
+                    Console.WriteLine("-----------------------------------------");
+
+                    int countCasa = 0, countDepto = 0, countPH = 0, countLocal = 0;
+                    int count1Amb = 0, count2Amb = 0, count3Amb = 0, count4Amb = 0;
+
+                    
+                    foreach (Propiedad p in listaAlta)
+                    {
+                        
+                        switch (p.TipoEstablecimiento.ToLower()) 
+                        {
+                            case "casa": countCasa++; break;
+                            case "depto": countDepto++; break;
+                            case "ph": countPH++; break;
+                            case "local": countLocal++; break;
+                        }
+
+                       
+                        switch (p.CantAmbientes)
+                        {
+                            case 1: count1Amb++; break;
+                            case 2: count2Amb++; break;
+                            case 3: count3Amb++; break;
+                            case 4: count4Amb++; break;
+                        }
+                    }
+
+                    Console.WriteLine("DESGLOSE DE PROPIEDADES DISPONIBLES:");
+                    Console.WriteLine("Por Tipo:");
+                    Console.WriteLine($"  > Casas: {countCasa}");
+                    Console.WriteLine($"  > Deptos: {countDepto}");
+                    Console.WriteLine($"  > PH: {countPH}");
+                    Console.WriteLine($"  > Locales: {countLocal}");
+
+                    Console.WriteLine("\nPor Ambientes:");
+                    Console.WriteLine($"  > 1 Ambiente: {count1Amb}");
+                    Console.WriteLine($"  > 2 Ambientes: {count2Amb}");
+                    Console.WriteLine($"  > 3 Ambientes: {count3Amb}");
+                    Console.WriteLine($"  > 4 Ambientes: {count4Amb}");
+
+                    Console.WriteLine("Presione una tecla para continuar...");
+                    Console.ReadKey();
+                    break;
+                }
+
+            case 0:
+                Console.WriteLine("Volviendo...");
+                break;
+
+            default:
+                Console.WriteLine("Opción no válida.");
+                break;
         }
-
-
     }
 
+}
+    
     public class Auxiliar
     {
         public static int pedirnum(string mensaje)
@@ -634,307 +583,285 @@ namespace Parcial2
 
     public class Program
     {
-        //array de todas las propiedades
-        public static Propiedad[] arrayPropiedades = new Propiedad[100000];
+   
+    public static void Main()
+    {
+        // Creamos las listas para almacenar las propiedades
+        List<Propiedad> ListaPropiedadesAlta = new List<Propiedad>();
+        List<Propiedad> ListaPropiedadesVendidas = new List<Propiedad>();
+        List<Propiedad> ListaPropiedadesEliminadas = new List<Propiedad>();
 
-        //array de propiedades vendidas
-        public static Propiedad[] arrayVendidas = new Propiedad[100000];
+        // Creamos objetos de las clases
+        Duenio duenio = new Duenio();
+        Ejecutivo ejecutivo = new Ejecutivo();
+        Vendedor vendedor = new Vendedor();
+        AnalistaContable analista = new AnalistaContable();
 
-        // Array de propiedades de baja, es decir, eliminadas
-        public static Propiedad[] arrayDeBaja = new Propiedad[100000];
+        bool SeEjecuta = true;
 
-        public static int contadorVendidas = 0;
-        public static int contadorDeBaja = 0;
-        public static int proximoId = 1;
-        public static int proximoIndiceLibre = 0;
-        public static void Main()
+        // Menu principal
+        do
         {
-            // Creamos objetos de estas clases para poder llamar a los metodos que diseñamos
-            Duenio duenio = new Duenio();
-            Ejecutivo ejecutivo = new Ejecutivo();
-            Vendedor vendedor = new Vendedor();
-            AnalistaContable analista = new AnalistaContable();
+            Console.Clear();
+            Console.WriteLine("=== SISTEMA CINCODÉ (Versión Listas) ===");
+            Console.WriteLine("Por favor, seleccione su rol:");
+            Console.WriteLine("1. Dueño");
+            Console.WriteLine("2. Ejecutivo");
+            Console.WriteLine("3. Vendedor");
+            Console.WriteLine("4. Analista Contable");
+            Console.WriteLine("0. Salir del Sistema");
 
-            bool SeEjecuta = true;
+            int rolOpcion = Auxiliar.pedirnum("Seleccione una opción: ");
 
-            // Do while para el menú principal de seleccion de roles
-            do
+            switch (rolOpcion)
             {
-                // MENU de Seleccionar Rol
-                Console.Clear();
-                Console.WriteLine("BIENVENIDO AL SISTEMA CINCODÉ.-");
-                Console.WriteLine("Por favor, seleccione su rol:");
-                Console.WriteLine("1. Dueño");
-                Console.WriteLine("2. Ejecutivo");
-                Console.WriteLine("3. Vendedor");
-                Console.WriteLine("4. Analista Contable");
-                Console.WriteLine("0. Salir del Sistema");
-
-                int rolOpcion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-                switch (rolOpcion)
-                {
-                    // MENÚ DUEÑO
-                    case 1:
+                // --- ROL DUEÑO ---
+                case 1:
+                    {
+                        bool duenioActivo = true;
+                        do
                         {
-                            bool duenioActivo = true;
-                            // Do while para el menu de dueño, con sus metodos
-                            do
+                            Console.Clear();
+                            Console.WriteLine("ROL: DUEÑO.-");
+                            Console.WriteLine("1. Dar de alta una propiedad");
+                            Console.WriteLine("2. Modificar datos de una propiedad");
+                            Console.WriteLine("3. Eliminar una propiedad");
+                            Console.WriteLine("0. Volver");
+
+                            int accion = Auxiliar.pedirnum("Seleccione una opción: ");
+
+                            switch (accion)
                             {
-                                Console.Clear();
-                                Console.WriteLine("ROL: DUEÑO.-");
-                                Console.WriteLine("1. Dar de alta una propiedad");
-                                Console.WriteLine("2. Modificar datos de una propiedad");
-                                Console.WriteLine("3. Eliminar una propiedad");
-                                Console.WriteLine("0. Volver (Cambiar de rol)");
+                                case 1: // ALTA
+                                        
+                                    duenio.AltaPropiedad(ListaPropiedadesAlta);
+                                    break;
 
-                                int accion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-                                switch (accion)
-                                {
-                                    case 1:
-                                        duenio.AltaPropiedad();
+                                case 2: 
+                                    if (ListaPropiedadesAlta.Count == 0)
+                                    {
+                                        Console.WriteLine("Error: No hay propiedades cargadas para modificar.");
                                         break;
-                                    case 2:
-                                        {
-                                            // Validamos que al modificar, la propiedad exista. Si existe, hacemos que muestre el rango de ID's para modificar
-                                            if (Program.proximoIndiceLibre == 0)
-                                            {
-                                                Console.WriteLine("Error: No hay propiedades cargadas en el sistema.");
-                                                break;
-                                            }
+                                    }
 
-                                            int ultimoIdValido = Program.proximoId - 1;
-                                            Console.WriteLine($"IDs disponibles para modificar: (1 a {ultimoIdValido})");
+                                   
+                                    Console.WriteLine("\n--- Propiedades Disponibles para Modificar ---");
+                                    foreach (Propiedad p in ListaPropiedadesAlta)
+                                    {
+                                        
+                                        Console.WriteLine($" > ID: {p.IDPropiedad} | {p.Direccion} | ${p.PrecioBase}");
+                                    }
+                                    Console.WriteLine("----------------------------------------------");
 
-                                            int idMod = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a modificar: ");
-                                            duenio.ModificarPropiedad(idMod, 0);
-                                            break;
-                                        }
-                                    case 3:
-                                        {
-                                            //   Validamos que al modificar, la propiedad exista
-                                            if (Program.proximoIndiceLibre == 0)
-                                            {
-                                                Console.WriteLine("Error: No hay propiedades cargadas en el sistema.");
-                                                break;
-                                            }
+                                   
+                                    int idMod = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a modificar: ");
 
-                                            int ultimoIdValido = Program.proximoId - 1;
-                                            Console.WriteLine($"IDs disponibles para modificar: (1 a {ultimoIdValido})");
+                                    duenio.ModificarPropiedad(idMod, 0, ListaPropiedadesAlta, ListaPropiedadesVendidas);
+                                    break;
 
-                                            int idDel = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a eliminar: ");
-                                            duenio.EliminarPropiedad(idDel);
-                                            break;
-                                        }
-                                    case 0:
-                                        duenioActivo = false;
+                                case 3: 
+                                    if (ListaPropiedadesAlta.Count == 0)
+                                    {
+                                        Console.WriteLine("Error: No hay propiedades para eliminar.");
                                         break;
-                                    default:
-                                        Console.WriteLine("Opción inválida, ingrese 1-Alta, 2-Modificar, 3-Elimnar, 0-Volver al menu anterior.");
-                                        break;
-                                }
-                                // Agrego una pausa luego que termina el switch para que no se repita de inmediato el do while
-                                // de esta manera, el usuario puede leer la pantalla (por ejemplo, el informe elegido) porque el 
-                                // Console Readkey se lo solicita. Una vez que apreta la tecla, el bucle se repite y vuelve al inicio
-                                // del bucle, que tiene un Console Clear.
-                                // En resumen, sin el Console Readkey, no se podria leer (se borraria todo en 0.1 segundos)
-                                Console.WriteLine("Presione cualquier tecla para continuar");
-                                Console.ReadKey();
+                                    }
 
-                            } while (duenioActivo);
-                            break;
-                        }
+                                    int idDel = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a eliminar: ");
+                                    
+                                    duenio.EliminarPropiedad(idDel, ListaPropiedadesAlta, ListaPropiedadesEliminadas);
+                                    break;
 
-                    // Menu del Ejecutivo
-                    case 2:
-                        {
-                            bool ejecutivoActivo = true;
-                            // Do while para los metodos del Ejecutivo
-                            do
-                            {
-                                Console.Clear();
-                                Console.WriteLine("ROL: EJECUTIVO.-");
-                                Console.WriteLine("1. Dar de alta una propiedad");
-                                Console.WriteLine("2. Modificar datos de una propiedad");
-                                Console.WriteLine("0. Volver (Cambiar de rol)");
+                                case 0:
+                                    duenioActivo = false;
+                                    break;
+                                default:
+                                    Console.WriteLine("Opción inválida.");
+                                    break;
+                            }
+                            Console.WriteLine("Presione una tecla para continuar...");
+                            Console.ReadKey();
 
-
-
-                                int accion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-                                switch (accion)
-                                {
-                                    case 1:
-                                        ejecutivo.AltaPropiedad();
-                                        break;
-                                    case 2:
-                                        // Valido que existan propiedades
-                                        if (Program.proximoIndiceLibre == 0)
-                                        {
-                                            Console.WriteLine("Error: No hay propiedades cargadas en el sistema.");
-                                            break;
-                                        }
-
-                                        int ultimoIdValido = Program.proximoId - 1;
-                                        Console.WriteLine($"IDs disponibles para modificar: (1 a {ultimoIdValido})");
-
-
-                                        int idMod = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a modificar: ");
-
-                                        // El 0 es un valor para rellenar el parametro, no lo utiliza el Ejecutivo ni el Dueño, es solo para el
-                                        // precio final que establece solo el vendedor
-
-                                        ejecutivo.ModificarPropiedad(idMod, 0);
-                                        break;
-                                    case 0:
-                                        ejecutivoActivo = false;
-                                        break;
-                                    default:
-                                        Console.WriteLine("Opción no válida.");
-                                        break;
-                                }
-                                Console.WriteLine("Presione cualquier tecla para continuar");
-                                Console.ReadKey();
-
-                            } while (ejecutivoActivo);
-                            break;
-                        }
-
-                    // Menu del vendedor
-                    case 3:
-                        {
-                            bool vendedorActivo = true;
-                            // Do while para el menú de Vendedor
-                            do
-                            {
-                                Console.Clear();
-                                Console.WriteLine("ROL: VENDEDOR.-");
-                                Console.WriteLine("1. Vender una propiedad (Establecer Precio Final)");
-                                Console.WriteLine("0. Volver (Cambiar de rol)");
-
-
-
-                                int accion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-                                switch (accion)
-                                {
-                                    case 1:
-
-                                        if (Program.proximoIndiceLibre == 0)
-                                        {
-                                            Console.WriteLine("Error: No hay propiedades cargadas en el sistema.");
-                                            break;
-                                        }
-
-                                        int ultimoIdValido = Program.proximoId - 1;
-                                        Console.WriteLine($"IDs disponibles para modificar: (1 a {ultimoIdValido})");
-
-
-                                        int idVender = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a vender: ");
-
-                                        // Recorremos el arrayPropiedades para buscar la propiedad a vender
-                                        int indiceEncontrado = -1;
-                                        for (int i = 0; i < Program.proximoIndiceLibre; i++)
-                                        {
-                                            if (Program.arrayPropiedades[i].IDPropiedad == idVender)
-                                            {
-                                                indiceEncontrado = i;
-                                                break;
-                                            }
-                                        }
-
-                                        // Salimos en caso que no exista esa propiedad en el array de altas
-                                        if (indiceEncontrado == -1)
-                                        {
-                                            Console.WriteLine("Error: No se encontró una propiedad disponible con ese ID.");
-                                            break;
-                                        }
-
-                                        // Traemos esa propiedad a vender y le mostramos al vendedor el rango de precios que puede elegir
-                                        Propiedad prop = Program.arrayPropiedades[indiceEncontrado];
-
-                                        double precioMin = prop.PrecioBase * 0.80;
-                                        double precioMax = prop.PrecioBase * 1.20;
-                                        Console.WriteLine($"-> AVISO: El precio base es ${prop.PrecioBase}.");
-                                        Console.WriteLine($"   El precio final debe estar entre ${precioMin} y ${precioMax}.");
-
-
-
-                                        double precioVenta = Auxiliar.PedirNumeroDecimalPositivo("Ingrese el precio final de venta: ");
-
-                                        vendedor.ModificarPropiedad(idVender, precioVenta);
-                                        break;
-                                    case 0:
-                                        vendedorActivo = false;
-                                        break;
-                                    default:
-                                        Console.WriteLine("Opción no válida.");
-                                        break;
-                                }
-                                Console.WriteLine("Presione cualquier tecla para continuar");
-                                Console.ReadKey();
-
-                            } while (vendedorActivo);
-                            break;
-                        }
-
-                    // Menu del analista
-                    case 4:
-                        {
-                            bool analistaActivo = true;
-                            // Do while para el menu del analista
-                            do
-                            {
-                                Console.Clear();
-                                Console.WriteLine("ROL: ANALISTA CONTABLE.-");
-                                Console.WriteLine("1. Emitir Informes");
-                                Console.WriteLine("0. Volver (Cambiar de rol)");
-
-
-
-                                int accion = Auxiliar.pedirnum("Seleccione una opción: ");
-
-                                switch (accion)
-                                {
-                                    case 1:
-                                        analista.EmitirInformes();
-                                        break;
-                                    case 0:
-                                        analistaActivo = false;
-                                        break;
-                                    default:
-                                        Console.WriteLine("Opción no válida.");
-                                        break;
-                                }
-                                // Agrego una pausa luego que termina el switch para que no se repita de inmediato el do while
-                                // de esta manera, el usuario puede leer la pantalla porque el 
-                                // Console Readkey se lo solicita. Una vez que apreta la tecla, el bucle se repite y vuelve al inicio
-                                // del bucle, que tiene un Console Clear.
-                                // En resumen, sin el Console Readkey, no se podria leer (se borraria todo en 0.1 segundos)
-                                Console.WriteLine("Presione cualquier tecla para continuar");
-                                Console.ReadKey();
-
-                            } while (analistaActivo);
-                            break;
-                        }
-
-                    // Opcion de salir
-                    case 0:
-                        SeEjecuta = false;
-                        Console.WriteLine("Saliendo del sistema...");
+                        } while (duenioActivo);
                         break;
+                    }
 
-                    default:
-                        Console.WriteLine("Opción de rol no válida. Presione una tecla.");
-                        Console.ReadKey();
+                    //Metodo para sumar dos numeros
+
+                // --- ROL EJECUTIVO ---
+                case 2:
+                    {
+                        bool ejecutivoActivo = true;
+                        do
+                        {
+                            Console.Clear();
+                            Console.WriteLine("ROL: EJECUTIVO.-");
+                            Console.WriteLine("1. Dar de alta una propiedad");
+                            Console.WriteLine("2. Modificar datos de una propiedad");
+                            Console.WriteLine("0. Volver");
+
+                            int accion = Auxiliar.pedirnum("Seleccione una opción: ");
+
+                            switch (accion)
+                            {
+                                case 1: // ALTA
+                                    ejecutivo.AltaPropiedad(ListaPropiedadesAlta);
+                                    break;
+
+                                case 2: // MODIFICAR (EJECUTIVO)
+                                    if (ListaPropiedadesAlta.Count == 0)
+                                    {
+                                        Console.WriteLine("Error: No hay propiedades cargadas.");
+                                        break;
+                                    }
+
+                                    // UX MEJORADA: VISUALIZACIÓN PREVIA
+                                    Console.WriteLine("\n--- Listado de Propiedades (Modo Ejecutivo) ---");
+                                    foreach (Propiedad p in ListaPropiedadesAlta)
+                                    {
+                                        // El ejecutivo quizás necesita ver más el precio para saber si ajustarlo
+                                        Console.WriteLine($"[ID: {p.IDPropiedad}] {p.Direccion} - Base: ${p.PrecioBase}");
+                                    }
+                                    Console.WriteLine("-----------------------------------------------");
+
+                                    int idMod = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a modificar: ");
+
+                                 
+                                    ejecutivo.ModificarPropiedad(idMod, 0, ListaPropiedadesAlta, ListaPropiedadesVendidas);
+                                    break;
+
+                                case 0:
+                                    ejecutivoActivo = false;
+                                    break;
+                                default:
+                                    Console.WriteLine("Opción no válida.");
+                                    break;
+                            }
+                            Console.WriteLine("Presione una tecla para continuar...");
+                            Console.ReadKey();
+
+                        } while (ejecutivoActivo);
                         break;
-                }
-            } while (SeEjecuta); // Condición del bucle principal 'do-while'. Mientras SeEjecuta = true, el programa sigue corriendo
+                    }
 
-            Console.WriteLine("Sistema cerrado, muchas gracias por utilizar CINCODE. Presione cualquier tecla para salir");
-            Console.ReadKey();
-        }
+                case 3: // ROL VENDEDOR 
+                    {
+                        bool vendedorActivo = true;
+                        do
+                        {
+                            Console.Clear();
+                            Console.WriteLine("ROL: VENDEDOR.-");
+                            Console.WriteLine("1. Vender una propiedad");
+                            Console.WriteLine("0. Volver");
 
+                            int accion = Auxiliar.pedirnum("Seleccione una opción: ");
+
+                            switch (accion)
+                            {
+                                case 1: //Vender
+                                    if (ListaPropiedadesAlta.Count == 0)
+                                    {
+                                        Console.WriteLine("Error: No hay propiedades en stock para vender.");
+                                        break;
+                                    }
+
+                                    
+                                    Console.WriteLine("\n--- Propiedades Disponibles para Venta ---");
+                                    Console.Write("IDs encontrados: ");
+                                    foreach (Propiedad p in ListaPropiedadesAlta)
+                                    {
+                                        // Mostramos: [ ID: Dirección ]
+                                        Console.Write($"[{p.IDPropiedad}: {p.Direccion}] ");
+                                    }
+                                    Console.WriteLine("\n------------------------------------------");
+
+                                   
+                                    int idVender = Auxiliar.pedirnumpos("Ingrese el ID de la propiedad a vender: ");
+
+                                    
+                                    Propiedad? propSeleccionada = null;
+                                    foreach (Propiedad p in ListaPropiedadesAlta)
+                                    {
+                                        if (p.IDPropiedad == idVender)
+                                        {
+                                            propSeleccionada = p;
+                                            break;
+                                        }
+                                    }
+
+                                  
+                                    if (propSeleccionada == null)
+                                    {
+                                        Console.WriteLine($"Error: El ID {idVender} no existe en la lista de disponibles.");
+                                        break;
+                                    }
+
+                                    
+                                    double precioBase = propSeleccionada.PrecioBase;
+                                    double min = precioBase * 0.80;
+                                    double max = precioBase * 1.20;
+
+                                    Console.WriteLine($"\n> Propiedad seleccionada: {propSeleccionada.Direccion}");
+                                    Console.WriteLine($"> Precio Base: ${precioBase}");
+                                    Console.WriteLine($"> RANGO PERMITIDO: ${min} - ${max} (Regla del 20%)");
+
+                                   
+                                    double precioVenta = Auxiliar.PedirNumeroDecimalPositivo("Ingrese el precio final de venta: ");
+
+                                 
+                                    vendedor.ModificarPropiedad(idVender, precioVenta, ListaPropiedadesAlta, ListaPropiedadesVendidas);
+                                    break;
+
+                                case 0:
+                                    vendedorActivo = false;
+                                    break;
+                                default:
+                                    Console.WriteLine("Opción no válida.");
+                                    break;
+                            }
+
+                            if (vendedorActivo)
+                            {
+                                Console.WriteLine("\nPresione una tecla para continuar...");
+                                Console.ReadKey();
+                            }
+
+                        } while (vendedorActivo);
+                        break;
+                    }
+
+                // Rol del analista
+                case 4:
+                    {
+                        bool analistaActivo = true;
+                        do
+                        {
+                            
+                            analista.EmitirInformes(ListaPropiedadesAlta, ListaPropiedadesVendidas, ListaPropiedadesEliminadas);
+
+                         
+                            Console.ReadKey();
+                            analistaActivo = false;
+
+                        } while (analistaActivo);
+                        break;
+                    }
+
+                // --- SALIR ---
+                case 0:
+                    SeEjecuta = false;
+                    Console.WriteLine("Saliendo del sistema...");
+                    break;
+
+                default:
+                    Console.WriteLine("Opción de rol no válida.");
+                    Console.ReadKey();
+                    break;
+            }
+        } while (SeEjecuta);
+
+        Console.WriteLine("Sistema cerrado. Gracias por usar CINCODÉ.");
+        Console.ReadKey();
     }
 }
+
+
